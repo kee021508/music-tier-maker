@@ -2005,3 +2005,396 @@ loadArtist(
 </body>
 </html>
 
+<script>
+
+const artistIDs = {
+  Chevon: 1602012172,
+  Vaundy: 1487570516
+};
+
+const collaborationSongs = {
+  Chevon: [
+    'Circus Funk Chevon',
+    '私たちのカノン Chevon',
+    'トラップ Chevon'
+  ],
+  Vaundy: [
+    'ASH feat Vaundy'
+  ]
+};
+
+function normalizeSongTitle(title) {
+
+  return title
+    .normalize('NFKC')
+    .replace(
+      /\s*[（(][^）)]*(?:ver\.?|version|2026|2025|remaster|edit|replica)[^）)]*[）)]/gi,
+      ''
+    )
+    .replace(
+      /\s*[-‐–—]\s*(replica|self cover|remaster(?:ed)?|original version)\s*[-‐–—]?\s*$/gi,
+      ''
+    )
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g,'');
+
+}
+
+function isLiveOrRemix(track) {
+
+  const title = track.trackName || '';
+  const album = track.collectionName || '';
+
+  return /DOME TOUR|LIVE SELECTION|ライブ音源|\(live\b|ライブ版|remix|リミックス|instrumental|カラオケ|off vocal/i
+    .test(title + ' ' + album);
+
+}
+
+function versionScore(track) {
+
+  let score = 0;
+
+  if (
+    /replica|self cover|remaster|ver\.|version/i
+      .test(track.trackName || '')
+  ) {
+    score += 100;
+  }
+
+  if (!track.previewUrl) {
+    score += 10;
+  }
+
+  return score;
+
+}
+
+async function requestSafely(params) {
+
+  try {
+
+    return await itunesRequest(params);
+
+  } catch(e) {
+
+    return null;
+
+  }
+
+}
+
+function wait(ms) {
+
+  return new Promise(resolve =>
+    setTimeout(resolve,ms)
+  );
+
+}
+
+async function collectArtistTracks(name) {
+
+  const id = artistIDs[name];
+
+  const tracks = [];
+  let incomplete = false;
+
+  const direct = await requestSafely(
+    'lookup?id=' + id +
+    '&country=JP&entity=song&limit=200'
+  );
+
+  if (direct) {
+
+    tracks.push(...direct);
+
+  } else {
+
+    incomplete = true;
+
+  }
+
+  const albums = await requestSafely(
+    'lookup?id=' + id +
+    '&country=JP&entity=album&limit=200'
+  );
+
+  if (!albums) {
+    incomplete = true;
+  }
+
+  const albumIDs = [...new Set(
+    (albums || [])
+      .filter(item =>
+        item.wrapperType === 'collection' &&
+        Number(item.artistId) === id &&
+        !isLiveOrRemix(item)
+      )
+      .map(item => item.collectionId)
+      .filter(Boolean)
+  )];
+
+  for (
+    let i = 0;
+    i < albumIDs.length;
+    i += 20
+  ) {
+
+    const batch = albumIDs.slice(i,i+20);
+
+    const result = await requestSafely(
+      'lookup?id=' + batch.join(',') +
+      '&country=JP&entity=song&limit=200'
+    );
+
+    if (result) {
+
+      tracks.push(...result);
+
+    } else {
+
+      incomplete = true;
+
+    }
+
+    await wait(350);
+
+  }
+
+  const search = await requestSafely(
+    'search?term=' +
+    encodeURIComponent(name) +
+    '&country=JP&entity=song&limit=200'
+  );
+
+  if (search) {
+    tracks.push(...search);
+  }
+
+  const selected = new Map();
+
+  function addTrack(track,collaboration=false) {
+
+    if (
+      track.wrapperType !== 'track' ||
+      track.kind !== 'song' ||
+      !track.trackName ||
+      !track.trackId
+    ) return;
+
+    if (
+      !collaboration &&
+      Number(track.artistId) !== id
+    ) return;
+
+    if (isLiveOrRemix(track)) return;
+
+    const title = track.trackName.trim();
+
+    if (
+      name === 'Chevon' &&
+      (
+        /ten thousand dr[ea]*ds?/i.test(title) ||
+        excludedSongs.includes(title.toLowerCase())
+      )
+    ) return;
+
+    const key = normalizeSongTitle(title);
+
+    if (!key) return;
+
+    const existing = selected.get(key);
+
+    if (
+      !existing ||
+      versionScore(track) <
+      versionScore(existing)
+    ) {
+
+      selected.set(key,track);
+
+    }
+
+  }
+
+  tracks.forEach(track => addTrack(track));
+
+  for (
+    const query of collaborationSongs[name]
+  ) {
+
+    const result = await requestSafely(
+      'search?term=' +
+      encodeURIComponent(query) +
+      '&country=JP&entity=song&limit=25'
+    );
+
+    if (!result) {
+
+      incomplete = true;
+      continue;
+
+    }
+
+    const target = query
+      .replace(/\s+(?:feat\s+)?(?:Chevon|Vaundy)$/i,'')
+      .toLowerCase()
+      .replace(/\s+/g,'');
+
+    result.forEach(track => {
+
+      const credit =
+        (track.artistName || '') + ' ' +
+        (track.trackName || '');
+
+      const title =
+        normalizeSongTitle(track.trackName || '');
+
+      const credited = new RegExp(
+        '(^|[^a-z0-9])' +
+        name +
+        '([^a-z0-9]|$)',
+        'i'
+      ).test(credit);
+
+      if (
+        credited &&
+        title.startsWith(target)
+      ) {
+
+        addTrack(track,true);
+
+      }
+
+    });
+
+    await wait(350);
+
+  }
+
+  const list = Array.from(
+    selected.values()
+  ).map(track => ({
+
+    id: String(track.trackId),
+
+    name: track.trackName.trim(),
+
+    img: track.artworkUrl100 || '',
+
+    preview: track.previewUrl || '',
+
+    url: track.trackViewUrl || '',
+
+    rank: ''
+
+  }));
+
+  list.sort((a,b) =>
+    a.name.localeCompare(b.name,'ja')
+  );
+
+  return {list,incomplete};
+
+}
+
+loadArtist = async function(name) {
+
+  closeModal();
+
+  const request = ++requestNumber;
+
+  artist = name;
+
+  loading = true;
+
+  applyTheme(name);
+
+  document.getElementById(
+    'search'
+  ).value = '';
+
+  if (cache[name]) {
+
+    songs = cache[name];
+
+    loading = false;
+
+    render();
+
+    return;
+
+  }
+
+  songs = [];
+
+  render();
+
+  document.getElementById(
+    'status'
+  ).textContent =
+    'アルバム・シングルから楽曲を取得中…';
+
+  try {
+
+    const result =
+      await collectArtistTracks(name);
+
+    const list = result.list;
+
+    if (!list.length) {
+
+      throw new Error('楽曲取得失敗');
+
+    }
+
+    restoreProgress(name,list);
+
+    if (request !== requestNumber) return;
+
+    if (!result.incomplete) {
+      cache[name] = list;
+    }
+
+    songs = list;
+
+    loading = false;
+
+    render();
+
+    if (result.incomplete) {
+
+      document.getElementById(
+        'status'
+      ).textContent +=
+        ' ／ 一部取得失敗・再選択で再試行';
+
+    }
+
+  } catch(e) {
+
+    if (request !== requestNumber) return;
+
+    loading = false;
+
+    document.getElementById(
+      'status'
+    ).textContent =
+      '楽曲取得に失敗しました。アーティストを再選択してください。';
+
+  }
+
+};
+
+cache = {};
+
+loadArtist(
+  new URLSearchParams(
+    location.search
+  ).get('artist') === 'Vaundy'
+    ? 'Vaundy'
+    : 'Chevon'
+);
+
+</script>
+
