@@ -2450,3 +2450,16 @@ loadArtist(
 
 </script>
 
+<script>
+const oldVersionFilter = isLiveOrRemix;
+
+isLiveOrRemix = function(track) {
+  return oldVersionFilter(track) ||
+    /Missing\s*[（(]Amazon Original[）)]/i
+      .test(track.trackName || '');
+};
+
+cache = {};
+loadArtist(artist);
+</script>
+
