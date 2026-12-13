@@ -2398,3 +2398,55 @@ loadArtist(
 
 </script>
 
+<script>
+
+const previousLiveFilter = isLiveOrRemix;
+
+isLiveOrRemix = function(track) {
+
+  const title = track.trackName || '';
+  const album = track.collectionName || '';
+
+  return previousLiveFilter(track) ||
+    /Apple Music Sessions|SKA\s*[-‐–—]?\s*SHOWDOWN|\blive at\b|\blive in\b|\blive ver\b|\blive version\b/i
+      .test(title + ' ' + album);
+
+};
+
+const previousNormalize = normalizeSongTitle;
+
+normalizeSongTitle = function(title) {
+
+  return previousNormalize(
+
+    title
+      .normalize('NFKC')
+      .replace(
+        /\s*[（(][^）)]*Apple Music Sessions[^）)]*[）)]/gi,
+        ''
+      )
+      .replace(
+        /\s*[（(][^）)]*VS\.\s*Chevon[^）)]*[）)]/gi,
+        ''
+      )
+      .replace(
+        /\s*[-‐–—]\s*VS\.\s*Chevon\s*$/gi,
+        ''
+      )
+
+  );
+
+};
+
+cache = {};
+
+loadArtist(
+  new URLSearchParams(
+    location.search
+  ).get('artist') === 'Vaundy'
+    ? 'Vaundy'
+    : 'Chevon'
+);
+
+</script>
+
