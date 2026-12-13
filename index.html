@@ -238,3 +238,48 @@ render = function() {
 render();
 </script>
 
+<script>
+const player = document.createElement('div');
+player.style.cssText = 'position:sticky;bottom:0;z-index:100;background:#17171b;padding:8px;border-radius:10px;display:none';
+document.querySelector('main').appendChild(player);
+
+const previousCard = card;
+
+card = function(s) {
+  const el = previousCard(s);
+  const btn = document.createElement('button');
+  btn.textContent = '▶ 試聴';
+  btn.style.cssText = 'width:100%;padding:6px;font-size:11px;color:#ff6688';
+  btn.onclick = function(e) {
+    e.stopPropagation();
+    player.replaceChildren();
+    player.style.display = 'block';
+
+    const close = document.createElement('button');
+    close.textContent = '閉じる ×';
+    close.onclick = function() {
+      player.replaceChildren();
+      player.style.display = 'none';
+    };
+
+    const frame = document.createElement('iframe');
+    frame.src = 'https://embed.music.apple.com/jp/song/' + encodeURIComponent(s.id);
+    frame.style.cssText = 'width:100%;height:175px;border:0;border-radius:10px';
+    frame.allow = 'autoplay;encrypted-media';
+    frame.title = s.name;
+
+    const link = document.createElement('a');
+    link.href = 'https://music.apple.com/jp/song/' + encodeURIComponent(s.id);
+    link.target = '_blank';
+    link.style.color = '#ff6688';
+    link.textContent = 'Apple Musicで開く';
+
+    player.append(close, frame, link);
+  };
+  el.appendChild(btn);
+  return el;
+};
+
+render();
+</script>
+
