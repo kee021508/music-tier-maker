@@ -208,3 +208,33 @@ load('Chevon');
 </body>
 </html>
 
+<script>
+const excludedSongs = [
+"Kingston, Jamaica",
+"Make Dem Talk",
+"Mexico (Won't You Come To See Me)",
+"Mixed Up Girl",
+"Now You Wear My Ring",
+"Oh, Lonelyhearts",
+"Shootout in Trenchtown",
+"Ten Thousand Dread",
+"The Last Days"
+];
+
+const originalRender = render;
+
+render = function() {
+  if (artist === "Chevon") {
+    songs = songs.filter(song =>
+      !excludedSongs.some(title =>
+        song.name.toLowerCase().trim() === title.toLowerCase().trim()
+      )
+    );
+    cache[artist] = songs;
+  }
+  originalRender();
+};
+
+render();
+</script>
+
