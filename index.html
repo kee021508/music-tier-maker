@@ -1,1 +1,210 @@
+ 
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Music Tier Maker</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101014;color:white;font-family:Arial,sans-serif}
+main{max-width:1100px;margin:auto;padding:16px}
+h1{text-align:center;letter-spacing:2px;margin-bottom:5px}
+p{text-align:center;color:#aaa;font-size:13px}
+nav,.actions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:20px 0}
+button{border:1px solid #444;border-radius:9px;padding:12px;background:#292930;color:white;font-weight:bold;cursor:pointer}
+button.active{background:white;color:black}
+.row{display:flex;min-height:105px;border:1px solid #393939;background:#1c1c20}
+.rank{width:55px;flex-shrink:0;display:grid;place-items:center;color:#111;font-size:28px;font-weight:bold}
+.zone{flex:1;display:flex;flex-wrap:wrap;gap:5px;padding:6px;align-content:flex-start;min-width:0}
+.song{width:83px;background:#29292e;border:2px solid transparent;border-radius:5px;overflow:hidden;cursor:pointer}
+.song img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+.song span{display:block;font-size:10px;padding:5px;text-align:center;overflow-wrap:anywhere}
+.song.selected{border-color:#fff;background:#555}
+#pool{display:flex;flex-wrap:wrap;gap:7px;min-height:100px;background:#19191e;padding:10px;border-radius:8px}
+input{width:100%;padding:12px;background:#222;color:white;border:1px solid #444;border-radius:8px;margin:12px 0}
+#status{font-size:12px;color:#aaa}
+footer{text-align:center;color:#777;font-size:11px;margin:25px}
+</style>
+</head>
+<body>
+<main>
+<h1>MUSIC TIER MAKER</h1>
+<p>あなたの好きな曲をランク付けしよう</p>
+<nav>
+<button id="chevon" onclick="load('Chevon')">Chevon</button>
+<button id="vaundy" onclick="load('Vaundy')">Vaundy</button>
+</nav>
+<h2 id="artist">Chevon</h2>
+<p>曲を選択してランクをタップ、またはドラッグ</p>
+<div id="board"></div>
+<div class="actions">
+<button onclick="saveImage()">画像保存</button>
+<button onclick="shareX()">𝕏 共有</button>
+<button onclick="reset()">リセット</button>
+</div>
+<h3>未分類の楽曲</h3>
+<div id="status"></div>
+<input id="search" placeholder="曲名で検索" oninput="render()">
+<div id="pool"></div>
+<footer>Unofficial Fan Made Tier Maker</footer>
+</main>
+<script>
+const ranks=['S','A','B','C','D'];
+const colors=['#ff7777','#ffbd77','#ffe477','#b8e88a','#83c9ff'];
+let artist='Chevon',songs=[],selected=null;
+let cache={};
+function load(name){
+artist=name;
+selected=null;
+document.getElementById('artist').textContent=name;
+document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===name));
+if(cache[name]){
+songs=cache[name];render();return;
+}
+songs=[];render();
+document.getElementById('status').textContent='楽曲を読み込み中…';
+const callback='music_'+Date.now();
+const script=document.createElement('script');
+let timer=setTimeout(()=>{
+document.getElementById('status').textContent='読み込み失敗。再度アーティストを選択してください。';
+},15000);
+window[callback]=data=>{
+clearTimeout(timer);
+const seen=new Set();
+const list=[];
+data.results.forEach(t=>{
+if(!t.trackName||!t.artistName||t.artistName.toLowerCase()!==name.toLowerCase())return;
+if(seen.has(t.trackName))return;
+seen.add(t.trackName);
+list.push({id:String(t.trackId),name:t.trackName,img:t.artworkUrl100,rank:''});
+});
+list.sort((a,b)=>a.name.localeCompare(b.name,'ja'));
+cache[name]=list;
+if(artist===name){songs=list;render();}
+script.remove();
+delete window[callback];
+};
+script.src='https://itunes.apple.com/search?term='+encodeURIComponent(name)+'&country=JP&entity=song&limit=200&callback='+callback;
+document.body.appendChild(script);
+}
+function move(id,rank){
+const song=songs.find(s=>s.id===id);
+if(song)song.rank=rank;
+selected=null;render();
+}
+function dropZone(el,rank){
+el.ondragover=e=>e.preventDefault();
+el.ondrop=e=>{e.preventDefault();move(e.dataTransfer.getData('text/plain'),rank)};
+el.onclick=()=>{if(selected)move(selected,rank)};
+}
+function card(s){
+const el=document.createElement('div');
+el.className='song'+(selected===s.id?' selected':'');
+el.draggable=true;
+const img=document.createElement('img');
+img.src=s.img;
+img.alt=s.name;
+img.draggable=false;
+const title=document.createElement('span');
+title.textContent=s.name;
+el.append(img,title);
+el.onclick=e=>{
+e.stopPropagation();
+selected=selected===s.id?null:s.id;
+render();
+};
+el.ondragstart=e=>e.dataTransfer.setData('text/plain',s.id);
+return el;
+}
+function render(){
+const board=document.getElementById('board');
+board.replaceChildren();
+ranks.forEach((rank,i)=>{
+const row=document.createElement('div');
+row.className='row';
+const label=document.createElement('div');
+label.className='rank';
+label.style.background=colors[i];
+label.textContent=rank;
+const zone=document.createElement('div');
+zone.className='zone';
+songs.filter(s=>s.rank===rank).forEach(s=>zone.appendChild(card(s)));
+row.append(label,zone);
+dropZone(row,rank);
+board.appendChild(row);
+});
+const pool=document.getElementById('pool');
+pool.replaceChildren();
+const q=document.getElementById('search').value.toLowerCase();
+songs.filter(s=>!s.rank&&s.name.toLowerCase().includes(q)).forEach(s=>pool.appendChild(card(s)));
+dropZone(pool,'');
+document.getElementById('status').textContent=songs.length+'曲 / 分類済み '+songs.filter(s=>s.rank).length+'曲';
+}
+function reset(){
+if(confirm('ティア表をリセットしますか？')){
+songs.forEach(s=>s.rank='');selected=null;render();
+}
+}
+async function saveImage(){
+const canvas=document.createElement('canvas');
+const ctx=canvas.getContext('2d');
+const width=1000,cell=110,cols=8;
+const heights=ranks.map(r=>Math.max(135,Math.ceil(songs.filter(s=>s.rank===r).length/cols)*cell));
+canvas.width=width;
+canvas.height=120+heights.reduce((a,b)=>a+b,0);
+ctx.fillStyle='#101014';
+ctx.fillRect(0,0,width,canvas.height);
+ctx.fillStyle='white';
+ctx.font='bold 36px sans-serif';
+ctx.fillText(artist+' SONG TIER LIST',25,65);
+let y=100;
+for(let i=0;i<ranks.length;i++){
+ctx.fillStyle=colors[i];
+ctx.fillRect(10,y,80,heights[i]-3);
+ctx.fillStyle='#111';
+ctx.font='bold 36px sans-serif';
+ctx.fillText(ranks[i],37,y+55);
+const list=songs.filter(s=>s.rank===ranks[i]);
+for(let j=0;j<list.length;j++){
+const s=list[j],x=100+(j%cols)*cell,top=y+Math.floor(j/cols)*cell;
+ctx.fillStyle='#292930';
+ctx.fillRect(x,top,104,105);
+try{
+const img=new Image();
+img.crossOrigin='anonymous';
+await new Promise((resolve,reject)=>{
+img.onload=resolve;img.onerror=reject;
+img.src=s.img;
+});
+ctx.drawImage(img,x+15,top+3,74,74);
+}catch(e){}
+ctx.fillStyle='white';
+ctx.font='12px sans-serif';
+ctx.textAlign='center';
+ctx.fillText(s.name,x+52,top+94,100);
+ctx.textAlign='left';
+}
+y+=heights[i];
+}
+canvas.toBlob(async blob=>{
+if(!blob)return;
+const file=new File([blob],artist+'-tier.png',{type:'image/png'});
+if(navigator.canShare&&navigator.canShare({files:[file]})){
+try{await navigator.share({files:[file]});}catch(e){}
+}else{
+const a=document.createElement('a');
+a.href=URL.createObjectURL(blob);
+a.download=file.name;a.click();
+}
+},'image/png');
+}
+function shareX(){
+const text=artist+'の楽曲ティア表を作りました！ #'+artist+' #TierMaker';
+window.open('https://twitter.com/intent/tweet?text='+encodeURIComponent(text)+'&url='+encodeURIComponent(location.href),'_blank');
+}
+load('Chevon');
+</script>
+</body>
+</html>
 
